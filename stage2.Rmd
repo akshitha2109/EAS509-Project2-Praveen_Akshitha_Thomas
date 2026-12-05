@@ -1,0 +1,160 @@
+---
+title: "Forecasting Clothing Turnover in New South Wales"
+subtitle: "EAS 509 · Stage 2"
+author: "Thomas Joseph, Praveen Kumar and Akshitha Tolupunuri"
+papersize: us-letter
+fontsize: 10.5pt
+margin:
+  x: 0.74in
+  y: 0.62in
+page-numbering: "1"
+output:
+  rmarkdown::output_format:
+    knitr:
+      opts_chunk:
+        echo: false
+    pandoc:
+      from: markdown
+      to: typst
+      ext: .pdf
+      keep_tex: false
+      args: ["--standalone", "--pdf-engine=typst"]
+knit: (function(inputFile, encoding) rmarkdown::render(inputFile, encoding = encoding, output_file = "ThomasPraveenAkshitha_Stage2.pdf"))
+---
+
+```{r}
+typst_dir <- file.path(rmarkdown::find_pandoc()$dir, "x86_64")
+Sys.setenv(PATH = paste(Sys.getenv("PATH"), typst_dir, sep = .Platform$path.sep))
+source("R/models.R")
+source("R/replay.R")
+csv <- Sys.getenv("AUS_RETAIL_CSV", "C:/Users/Praveen/Downloads/aus_retail.csv")
+registered <- trimws(readLines("results/registered_challenger.txt", n = 1))
+model_name <- c(seasonal_naive = "Seasonal naive", sarima = "Seasonal ARIMA",
+                calendar = "Calendar regression")
+fmt <- function(x) sprintf("%.2f", x)
+table_md <- function(x) knitr::kable(x, format = "pipe", row.names = FALSE)
+```
+
+## Our decision and forecast dates
+
+We forecast the clothes turnover of New South Wales in AUD millions at the end of each month. The buying planner checks the discretionary orders of the following month when the decision signal falls below 102 percent of the turnover in the same month of the preceding year. Three-month forecasts were made, but only decisions on the first month were taken. An omitted shortfall cost four hours of work of a planner, and a false alarm was one hour of work.
+
+We employed data from April 1982 to June 2011 for initial training. Every time we moved to a new origin, we re-trained all models on the data available up to that month end. The selection sample included July 2011-June 2014, with 34 origins from June 30, 2011 to March 31, 2014. The calibration sample was from July 2014-June 2017 and had also 34 origins. We made sure that all three forecasted months belonged to their corresponding blocks.
+
+## Which model forecasts one month ahead most accurately?
+
+```{r}
+selection_data <- load_retail(csv, "2014-06-01")
+selection <- replay_block(selection_data, "2011-07-01", "2014-06-01")
+scores <- selection_scores(selection)
+diagnostic <- selection_diagnostic(selection)
+challenger <- choose_challenger(scores)
+stopifnot(challenger == registered, nrow(selection) == 306L, all(scores$n == 34L))
+
+# One paired MAE and RMSE column per horizon, in AUD millions.
+ids <- c("seasonal_naive", "sarima", "calendar")
+score_table <- data.frame(Model = unname(model_name[ids]))
+for (h in 1:3) {
+  s <- scores[scores$horizon == h, ]
+  s <- s[match(ids, s$model), ]
+  score_table[[paste("Lead", h, "MAE / RMSE")]] <- paste(fmt(s$mae), fmt(s$rmse), sep = " / ")
+}
+table_md(score_table)
+```
+
+A total of 34 predictions were considered in each group. For the seasonal naive method, we employ the observation of the same month in the prior year. In seasonal ARIMA, we apply (0,1,1)(0,1,1) with a seasonal frequency of 12, fitted through maximum likelihood estimation without drift. The calendar regression approach is implemented using the logarithm of turnover along with the trend term, and the 11 indicators for months. We finally exponentiate the predicted log value to get the conditional median prediction in dollars.
+
+We decided to use the model **seasonal ARIMA** using the one month MAE since that was our criteria during Stage 1 selection. It had an average absolute error of **AUD `r fmt(subset(scores, model == challenger & horizon == 1)$mae)` million**, whereas, the other two models had an average absolute error of `r fmt(subset(scores, model == "calendar" & horizon == 1)$mae)` million and `r fmt(subset(scores, model == "seasonal_naive" & horizon == 1)$mae)` million, respectively. Therefore, we will continue using the seasonal ARIMA model and benchmark model.
+
+**Error diagnostic**. We ranked the 34 one-month error terms (actual - forecast) based on their forecast origin. The autocorrelation function for lag-one for the different models are: `r fmt(diagnostic$lag1_acf[diagnostic$model == "seasonal_naive"])` for seasonal naïve, `r fmt(diagnostic$lag1_acf[diagnostic$model == "sarima"])` for seasonal ARIMA, and `r fmt(diagnostic$lag1_acf[diagnostic$model == "calendar"])` for calendar regression. Thus, the dependency between error terms was reduced by seasonal ARIMA; however, errors could still be dependent upon one another. This dependency is taken into account by our bias tests.
+
+**Selection Dates Decision.** As at June 30, 2011, we had established that the turnover for July 2010 was 331.5. This was used to establish that the cutoff for July 2011 was $1.02 \times 331.5 = 338.13$. Seasonal ARIMA estimated 325.47, which was below the cutoff, thus the point rule advised us to conduct an audit. In actual fact, the turnover for the month was 305.6, thus there is a shortfall. The benchmark also advised us to conduct an audit and the signed error is $305.6 – 331.5 = -25.9$ million.
+
+`#pagebreak()`{=typst}
+
+## How wide should the two finalists' intervals be?
+
+```{r}
+# The named challenger and Route A plan were committed before calibration.
+development <- load_retail(csv, "2017-06-01")
+finalists <- c("seasonal_naive", challenger)
+calibration <- replay_block(development, "2014-07-01", "2017-06-01", finalists)
+tables <- calibration_tables(calibration, challenger)
+bands <- tables$interval_summary
+q <- tables$radii
+```
+
+We formed **two pairs of intervals**, one based on the model and the other empirical 90% interval for each of the two chosen models. In both cases, at each origin, we compute the root mean squared lag-12 innovation with respect to the previous period's data for seasonal naïve. Lower and upper limits are obtained by subtracting and adding 1.645 times this number from the point forecast. All three leads are within the following seasonal cycle. In the case of seasonal ARIMA, we employ the fitted forecast standard error for each lead with the same coefficient, 1.645. The limits from both model-based intervals are available at the time of forecasting.
+
+In empirical intervals, we ordered the absolute calibration errors for 34 data points from smallest to largest **separately for each model and lead**. Then, we chose the **32nd smallest** error as the radius since $\lceil 0.90(34+1)\rceil=32$. In computing each radius, we have more than the necessary 20 errors. Six radii remain unchanged and we use them around all new point forecasts.
+
+```{r}
+mb <- bands[bands$method == "model_based", ]
+em <- bands[bands$method == "empirical", ]
+stopifnot(identical(mb$model, em$model), identical(mb$horizon, em$horizon),
+          identical(q$model, mb$model), identical(q$horizon, mb$horizon))
+band_table <- data.frame(
+  Model = unname(model_name[q$model]), Lead = q$horizon, Radius = fmt(q$radius),
+  "Model hits" = paste(mb$covered, mb$n, sep = "/"),
+  "Model width" = fmt(mb$mean_width),
+  "Emp. hits" = paste(em$covered, em$n, sep = "/"),
+  "Emp. width" = fmt(em$mean_width), check.names = FALSE
+)
+table_md(band_table)
+```
+
+A hit is recorded if the observed value lies in the range or on either boundary. Widths represent the average full range widths in AUD millions. The same 34 errors have been used for computing the empirical radii and hits. In Stage 3, we will be testing the coverage based on different dates. The benchmark radii are same even if we sort the errors thrice individually. At lead one, 26 out of 34 values have fallen in the seasonally adjusted ARIMA interval. Thus, we need to exercise caution with respect to its expected 90% coverage.
+
+### Four intervals for the same target
+
+```{r}
+july <- subset(tables$interval_rows, origin == as.Date("2014-06-30") & horizon == 1)
+example <- data.frame(
+  Model = unname(model_name[july$model]),
+  Interval = ifelse(july$method == "model_based", "Model-based", "Empirical"),
+  Point = fmt(july$point), Lower = fmt(july$lower), Upper = fmt(july$upper)
+)
+table_md(example)
+```
+
+The buyer’s cut-off point at the date of the start point (June 30, 2014) for the month of July was calculated to be 1.02 × 397.5 = 405.45 million. Since the lower end-point obtained from the seasonal ARIMA model was higher than the cut-off point, therefore, according to the bound test, there was no need for review. The turnover during July was 413.6 million. Empirical examples will be presented later based on the calibrated radii.
+
+`#pagebreak()`{=typst}
+
+## Which buying rule do we freeze?
+
+We analyzed **`r tables$choice$decisions` one-month decisions** for the target months between July 2014 and April 2017. From those decisions, **`r tables$choice$events` shortfalls were actually observed**. We compared the point forecasts and lower 90% model-based confidence intervals of two selected models, as well as the always-review and never-review policies. In case the decision signal equals the cutoff, we assume the target is achieved. The cost is calculated as the number of misses multiplied by the miss weight and then added with the number of false alarms.
+
+```{r}
+p <- tables$policy_summary
+policy_table <- data.frame(
+  Policy = p$policy, Flags = p$flags, Misses = p$misses,
+  "False alarms" = p$false_alarms, "Cost at 2" = p$cost_r2,
+  "Cost at 4" = p$cost_r4, "Cost at 8" = p$cost_r8, check.names = FALSE
+)
+table_md(policy_table)
+```
+
+We fix the lower-bound rule for the seasonal ARIMA model. This rule caused 26 reviews and resulted in the detection of ten out of eleven shortfalls. The total cost was 4 \times 1 + 16 = 20 units. The constant review regime cost 23 units, no review regime cost 44 units, and the seasonal ARIMA point rule cost 32 units. By switching from the ARIMA point rule to the lower-bound rule, we detected six additional shortfalls but generated twelve additional false alarms. According to our cost ratio, these additional detections are worth 24 units, which outweighs the cost of twelve additional reviews.
+
+When the miss weight is two, the costs for both rules in ARIMA are equal to 18. If the miss weight is eight, then the costs for both rules that review all and the benchmark rules will be 23, which is one unit less than the cost of our rule. We have decided to retain the ratio of four to one for the replay. Our chosen rule has three units lower costs than always reviewing, however, the number of decisions is only 34.
+
+## What we registered for Route A
+
+Before examining calibration errors, we registered three two-sided tests of whether seasonal ARIMA’s mean signed error equals zero, one at each forecast horizon of 1, 2, and 3 months. Signed error is actual turnover minus the point forecast. Each horizon has 34 dated calibration errors. In Stage 3, we will estimate the mean error at each horizon and test it using Newey–West standard errors with lag 2. We will report the estimated biases, raw p-values, and Holm-adjusted p-values using a familywise significance level of 0.05. We set AUD 10 million as the smallest practically important absolute mean bias. A positive mean indicates underforecasting and could trigger extra reviews.
+
+## Dates reserved for the final replay
+
+We have fixed 16 monthly forecast origins from June 30, 2017 to September 30, 2018. All three target months should come between July 2017 and December 2018. So, the buying decisions will cover July 2017 to October 2018. As new actual values become available, we will refit the coefficients without changing the two model forms and run all six policies once. We will first report the fixed lower-bound rule and then show the same cost table for weights of two, four and eight.
+
+*We used R and the downloaded Australian Bureau of Statistics retail turnover CSV.*
+
+```{r}
+# We save the dated forecasts and decisions we used to make these tables.
+write.csv(selection, "results/selection_forecasts.csv", row.names = FALSE)
+write.csv(scores, "results/selection_scores.csv", row.names = FALSE)
+write.csv(diagnostic, "results/selection_diagnostic.csv", row.names = FALSE)
+write.csv(calibration, "results/calibration_forecasts.csv", row.names = FALSE)
+write_calibration_tables(tables, "results")
+```
+
