@@ -1,0 +1,19 @@
+# Our Stage 2 selection and decision rules
+
+**EAS 509 · Thomas Joseph, Praveen Kumar and Akhshitha Tolupunuri**
+
+The data used is the New South Wales clothing turnover data (A3349399C, AUD millions) provided in the above CSV file. Data from April 1982 to June 2011 are used in the first round of training. It is assumed that the turnover data is available at the end of each month. The new month’s data is appended to the existing data and each model is re-fitted without changing its structure. Three predictions are made at each monthly origin and only origins having all three forecast horizons in one block are considered.
+
+## Selection
+
+For the three models, we use the same 34 origins from July 2011 to June 2014. In each origin, we will compare a seasonal naïve forecast at 12 months lag, seasonal ARIMA(0,1,1)(0,1,1)[12] based on turnover levels without drift, and regression based on logarithm of turnover with a time trend and calendar month dummies. The ARIMA model deals with changes in the level and seasonal level per year. The choice of the ARIMA order is made prior to the model assessment. In regression, we will back transform the log forecast to the original scale of dollars. This provides us with the conditional median, which is appropriate for absolute error assessment.
+
+We will provide MAE and RMSE in million AUD for all three forecasting horizons. We will maintain seasonal naïve as our benchmark and choose the challenger model with smaller one-month MAE. If the models have equal one-month MAE, we choose the model with smaller one-month RMSE. If they still have equal values, we choose the calendar regression model. For each model, we report the lag-one sample autocorrelation of the 34 one-month selection errors, ordered by forecast origin.
+
+## Intervals and the buying decision
+
+For each finalist, we construct both model-based and empirical 90% prediction intervals. For each model and each of the three horizons, we sort 34 absolute calibration errors and use the 32nd smallest as the empirical radius, since ⌈0.90 × (34 + 1)⌉ = 32. The empirical interval is the point forecast plus or minus that radius. We calculate all six radii separately and keep them fixed for the final replay. In both the calibration and final replays, the two bound policies use the lower endpoint of their respective model-based 90% prediction intervals.
+
+One decision is made for each possible origin at lead one. When the point forecast or lower bound is strictly smaller than 1.02 times the turnover in the previous year corresponding to the same month, a purchase review is generated. We do the same for actual turnover to detect a shortfall. The cost of a missed shortfall is four planner-hour equivalent, while the cost of a false alarm is one and that of a correct decision is zero. The performance of the point and lower-bound decision rules of both models are compared with the two alternative policy options of always review and never review. The policy with minimum total cost is chosen for the case where the cost of miss is four and we repeat the comparison for the cases where the cost of miss is two and eight. If policies tie on total cost at four units per miss, we choose the policy with fewer missed shortfalls. If they also tie on misses, our priority order is always review, never review, benchmark point, challenger point, benchmark lower bound, then challenger lower bound.
+
+We will make use of 34 eligible origins between July 2014 and June 2017 for the calibration process. The period between July 2017 and December 2018 is reserved separately for the final replay phase post-freeze. The 16 eligible origins for this period are known from the calendar.
