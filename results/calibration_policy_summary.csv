@@ -1,0 +1,7 @@
+"policy_id","policy","decisions","events","flags","misses","false_alarms","cost_r2","cost_r4","cost_r8"
+"seasonal_naive_point","Seasonal naive / point",34,11,34,0,23,23,23,23
+"seasonal_naive_bound","Seasonal naive / lower",34,11,34,0,23,23,23,23
+"challenger_point","Seasonal ARIMA / point",34,11,8,7,4,18,32,60
+"challenger_bound","Seasonal ARIMA / lower",34,11,26,1,16,18,20,24
+"always","Always flag",34,11,34,0,23,23,23,23
+"never","Never flag",34,11,0,11,0,22,44,88
