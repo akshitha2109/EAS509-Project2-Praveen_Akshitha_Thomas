@@ -2,7 +2,7 @@
 
 **Thomas Joseph, Praveen Kumar and Akhshitha Tolupunuri · EAS 509**
 
-We investigated the months in which a clothing buyer in New South Wales should check the discretionary orders for the following month. **We concluded that we should check the orders if the lower boundary of the seasonal ARIMA 90% confidence interval is below 102% of the previous year’s turnover for the same month.** Of 34 decisions to calibrate, our criteria failed to detect one shortage while providing 16 false positives. The total cost was 20 planning-hours equivalent, compared to 23 for monthly checks. [Stage 2 report](JosephKumarTolupunuri_Stage2.pdf) · [Frozen protocol](protocol.md)
+We investigated the months in which a clothing buyer in New South Wales should check the discretionary orders for the following month. **We concluded that we should check the orders if the lower boundary of the seasonal ARIMA 90% confidence interval is below 102% of the previous year’s turnover for the same month.** Of 34 decisions to calibrate, our criteria failed to detect one shortage while providing 16 false positives. The total cost was 20 planning-hours equivalent, compared to 23 for monthly checks. [Stage 2 report](Praveen_Akshitha_Thomas_Stage1.pdf)· [Frozen protocol](protocol.md)
 
 ## Forecast comparison
 
