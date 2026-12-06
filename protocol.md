@@ -54,3 +54,5 @@ The cost associated with the rule chosen was 20 for the approved ratio, which is
 ## Route A and final evaluation
 
 We registered three two sided SARIMA mean-error hypotheses before examining the calibration errors. At each lead (1, 2 and 3 months), the null is a mean signed error of zero. Our practical threshold is an absolute mean bias of AUD 10 million. We use familywise alpha 0.05 and Holm adjustment across the three raw p-values.
+
+At each forecast horizon, we will use a Bartlett Newey–West standard error with lag 2 origins, no prewhitening, and a finite-sample adjustment.
